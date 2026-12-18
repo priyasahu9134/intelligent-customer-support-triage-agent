@@ -39,18 +39,4 @@ PASS  Strict structured output
 PASS  Model-selected tool call and local execution
 ```
 
-One model lookup and three generation requests are made on a normal run. No customer data is used. This command is separate from Pytest to keep free-tier usage intentional. Check [Groq limits](https://console.groq.com/docs/rate-limits) for your quota. If the command fails, it exits with code 1. Check the first missing PASS line to identify the failing step.
 
-## Walkthrough and interview notes
-
-1. **Configuration.** app/config.py reads the root .env and validates the model name, secret, positive timeout and retry limit (0–2). The key is masked in the settings representation. Database settings are reserved for later phases.
-2. **Model access.** app/check_groq.py uses the Groq SDK for model metadata. A model listed publicly may still be unavailable to a specific account.
-3. **Generation.** app/agent/llm.py builds ChatGroq once per run. Temperature zero reduces variation. The first prompt requests READY and checks for nonempty text.
-4. **Structured output.** Given “ORD001 has shipped”, the model must extract order_id ORD001 and status shipped. LangChain sends a strict JSON schema. Pydantic checks the types and permitted statuses. Comparing the values to the known example catches a response that fits the schema but contains the wrong facts.
-5. **Tool calling.** The next request advertises a small Python function using bind_tools. The model returns a function name and arguments. Python checks that exactly one call requests sample_order_status for ORD001 and only then runs the function locally. No database or transaction is involved.
-
-**Why separate requests?** [Groq structured outputs](https://console.groq.com/docs/structured-outputs) and native tool calls require separate requests. Structured output gives the application validated data. A tool call asks the application to perform a specific operation. The application controls whether it runs.
-
-**What happens on failure?** The SDK handles transient retries within LLM_MAX_RETRIES. For rate limits, wait for quota recovery. For a timeout, check connectivity or adjust LLM_TIMEOUT_SECONDS. For authentication or model errors, verify the local key and account access. No paid fallback is configured.
-
-**Phase gate.** Confirm all four live checks and review the results before approving Phase 2.
